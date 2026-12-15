@@ -1,0 +1,7 @@
+.DS_Store
+build/
+*.zip
+*/test/harness
+*/test/gpu_harness
+*/test/*.ppm
+*/test/*.png
