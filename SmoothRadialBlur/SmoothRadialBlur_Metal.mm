@@ -153,7 +153,7 @@ bool SRB_MetalRender(void* pv, const SRB_GPUJob& job)
         }
         // Everything that can fail is allocated before encoding starts.
         const double rmax = SRB_MaxRadius(job.out, job.cx, job.cy);
-        const std::vector<SRB_Run> runs = SRB_BuildRuns(job.range, rmax);
+        const std::vector<SRB_Run> runs = SRB_BuildRuns(job.range, job.fade, rmax);
         std::vector<std::vector<SRB_Rect>> rects(runs.size());
         std::vector<std::vector<id<MTLTexture>>> tex(runs.size());
         for (size_t r = 0; r < runs.size(); ++r)
@@ -188,7 +188,7 @@ bool SRB_MetalRender(void* pv, const SRB_GPUJob& job)
             {
                 const bool last = i + 1 == run.passes.size();
                 const SRB_Rect dr = rects[r][i];
-                SRB_Taps(run.passes[i], run.mirror && i == 0, s, w);
+                SRB_Taps(run, i, s, w);
                 taps.resize(s.size() * 2);
                 for (size_t k = 0; k < s.size(); ++k)
                 {

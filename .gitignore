@@ -5,3 +5,6 @@ build/
 */test/gpu_harness
 */test/*.ppm
 */test/*.png
+*.plugin/
+*.aex
+dist/

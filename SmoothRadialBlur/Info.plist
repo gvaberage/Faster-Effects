@@ -12,9 +12,9 @@
 	<string>SmoothRadialBlur</string>
 	<key>CFBundlePackageType</key>
 	<string>eFKT</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.1</string>
 	<key>CFBundleSignature</key>
 	<string>FXTC</string>
-	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
 </dict>
 </plist>

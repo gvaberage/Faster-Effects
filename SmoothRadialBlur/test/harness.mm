@@ -40,7 +40,7 @@ static void Save(const char* path, const Img& v, int W, int H)
 
 int main(int argc, char** argv)
 {
-    // args: in.ppm amount cx cy edge brute outprefix outward% inward%
+    // args: in.ppm amount cx cy edge brute outprefix outward% inward% fadeStart% fadeEnd% curve
     FILE* f = fopen(argv[1], "rb");
     int W, H;
     if (!f || fscanf(f, "P6 %d %d 255", &W, &H) != 2) return 1;
@@ -53,10 +53,11 @@ int main(int argc, char** argv)
     const bool edge = atoi(argv[5]), brute = atoi(argv[6]);
 
     const SRB_Range range = SRB_MakeRange(amount, argc > 8 ? atof(argv[8]) : 100, argc > 9 ? atof(argv[9]) : 100);
-    PreRenderData prd = {SRB_Rect{0, 0, W, H}, range, cx, cy, edge};
+    const SRB_Fade fade = SRB_MakeFade(argc > 10 ? atof(argv[10]) : 0, argc > 11 ? atof(argv[11]) : 0, argc > 12 ? atof(argv[12]) : 0);
+    PreRenderData prd = {SRB_Rect{0, 0, W, H}, range, fade, cx, cy, edge};
     PF_EffectWorld wi = World(in, W, H), wo = World(cpu, W, H);
     int reads = 0, np = 0; double eff = 0;
-    for (auto& r : SRB_BuildRuns(range, SRB_MaxRadius(prd.out, cx, cy))) { double e = 1; for (auto& p : r.passes) { reads += p.n; e *= p.n; ++np; } eff += e; }
+    for (auto& r : SRB_BuildRuns(range, fade, SRB_MaxRadius(prd.out, cx, cy))) { double e = 1; for (auto& p : r.passes) { reads += p.n; e *= p.n; ++np; } eff += e; }
     Render<PF_PixelFloat>(&prd, &wi, &wo);
     double t0 = Now();
     Render<PF_PixelFloat>(&prd, &wi, &wo);
@@ -72,7 +73,7 @@ int main(int argc, char** argv)
     SRB_GPUJob job;
     memset(&job, 0, sizeof(job));
     job.device = dev; job.queue = q; job.inMem = bin; job.inW = W; job.inH = H; job.inPitch = W; job.hasInput = true;
-    job.outMem = bout; job.outPitch = W; job.out = prd.out; job.cx = cx; job.cy = cy; job.range = range; job.repeatEdge = edge;
+    job.outMem = bout; job.outPitch = W; job.out = prd.out; job.cx = cx; job.cy = cy; job.range = range; job.fade = fade; job.repeatEdge = edge;
     double gpuMs = 1e9;
     for (int i = 0; i < 6; ++i)
     {
@@ -91,6 +92,9 @@ int main(int argc, char** argv)
         const int N = std::max(64, (int)(SRB_MaxRadius(prd.out, cx, cy) * (range.hi - range.lo) * 1.5));
         std::vector<float> s(N), w(N, 1.0f / N);
         for (int i = 0; i < N; ++i) s[i] = range.lo + (range.hi - range.lo) * (i + 0.5) / N;
+        double ws = 0;
+        for (int i = 0; i < N; ++i) ws += w[i] = (float)SRB_FadeAt(fade, range, s[i]);
+        for (auto& v : w) v = (float)(v / ws);
         Plane pi, po;
         LoadPremult<PF_PixelFloat>(&wi, pi);
         po.r = prd.out;

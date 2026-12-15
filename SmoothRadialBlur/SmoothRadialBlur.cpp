@@ -1,5 +1,5 @@
 /*
-    Smooth Radial Blur (zoom)
+    Smooth Radial Blur (zoom), with a fade along the streaks
 
     Noise-free, faster replacement for the Zoom type of Adobe's Radial Blur.
     Same geometry: Amount gives the same streak length (see SRB_Common.h), up to
@@ -32,12 +32,21 @@
 #include <thread>
 #include <vector>
 
+// SRB_FADE_COMPAT builds the same effect under the match name of the former separate
+// "Fade" variant: hidden from the menu, it only keeps projects that use it working.
+#ifdef SRB_FADE_COMPAT
+#define NAME "Smooth Radial Blur Fade"
+#define MATCH_NAME "GV Smooth Radial Blur Fade"
+#define COMPAT_FLAGS PF_OutFlag_I_AM_OBSOLETE
+#else
 #define NAME "Smooth Radial Blur"
 #define MATCH_NAME "GV Smooth Radial Blur"
+#define COMPAT_FLAGS 0
+#endif
 #define CATEGORY "Blur & Sharpen"
 
 #define MAJOR_VERSION 1
-#define MINOR_VERSION 0
+#define MINOR_VERSION 1
 #define BUG_VERSION 0
 #define STAGE_VERSION PF_Stage_DEVELOP
 #define BUILD_VERSION 1
@@ -54,6 +63,11 @@ enum
     SRB_AMOUNT,
     SRB_OUTWARD,
     SRB_INWARD,
+    SRB_FADE_TOPIC,
+    SRB_FADE_START,
+    SRB_FADE_END,
+    SRB_FADE_CURVE,
+    SRB_FADE_TOPIC_END,
     SRB_CENTER,
     SRB_REPEAT_EDGE,
     SRB_NUM_PARAMS
@@ -65,7 +79,12 @@ enum
     CENTER_DISK_ID,
     REPEAT_EDGE_DISK_ID,
     OUTWARD_DISK_ID,
-    INWARD_DISK_ID
+    INWARD_DISK_ID,
+    FADE_TOPIC_DISK_ID,
+    FADE_START_DISK_ID,
+    FADE_END_DISK_ID,
+    FADE_CURVE_DISK_ID,
+    FADE_TOPIC_END_DISK_ID
 };
 
 enum
@@ -77,6 +96,7 @@ struct PreRenderData
 {
     SRB_Rect out;
     SRB_Range range;
+    SRB_Fade fade;
     double cx, cy;
     bool repeatEdge;
 };
@@ -292,7 +312,7 @@ template <typename P> static void Render(const PreRenderData* prd, const PF_Effe
     LoadPremult<P>(input, in);
     const SRB_Rect out = {prd->out.l, prd->out.t, prd->out.l + output->width, prd->out.t + output->height};
     std::vector<float> s, w;
-    for (const SRB_Run& run : SRB_BuildRuns(prd->range, SRB_MaxRadius(out, prd->cx, prd->cy)))
+    for (const SRB_Run& run : SRB_BuildRuns(prd->range, prd->fade, SRB_MaxRadius(out, prd->cx, prd->cy)))
     {
         Plane a, b;
         const Plane* src = &in;
@@ -300,7 +320,7 @@ template <typename P> static void Render(const PreRenderData* prd, const PF_Effe
         {
             Plane& dst = i % 2 ? b : a;
             dst.r = SRB_PassRect(out, prd->cx, prd->cy, run.passes[i].reach);
-            SRB_Taps(run.passes[i], run.mirror && i == 0, s, w);
+            SRB_Taps(run, i, s, w);
             RunPass(*src, dst, prd->cx, prd->cy, s, w, prd->repeatEdge || i > 0);
             src = &dst;
         }
@@ -331,7 +351,7 @@ static PF_Err About(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef* param
 static PF_Err GlobalSetup(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef* params[], PF_LayerDef* output)
 {
     out_data->my_version = PF_VERSION(MAJOR_VERSION, MINOR_VERSION, BUG_VERSION, STAGE_VERSION, BUILD_VERSION);
-    out_data->out_flags = PF_OutFlag_DEEP_COLOR_AWARE | PF_OutFlag_I_EXPAND_BUFFER;
+    out_data->out_flags = PF_OutFlag_DEEP_COLOR_AWARE | PF_OutFlag_I_EXPAND_BUFFER | COMPAT_FLAGS;
     out_data->out_flags2 = PF_OutFlag2_SUPPORTS_SMART_RENDER | PF_OutFlag2_FLOAT_COLOR_AWARE |
                            PF_OutFlag2_SUPPORTS_THREADED_RENDERING;
 #if SRB_GPU
@@ -356,6 +376,22 @@ static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef*
     PF_ADD_FLOAT_SLIDERX("Inward", 0, 100, 0, 100, 100, PF_Precision_TENTHS, PF_ValueDisplayFlag_PERCENT, 0, INWARD_DISK_ID);
 
     AEFX_CLR_STRUCT(def);
+    PF_ADD_TOPIC("Fade", FADE_TOPIC_DISK_ID);
+
+    AEFX_CLR_STRUCT(def);
+    PF_ADD_FLOAT_SLIDERX("Fade Start", 0, 100, 0, 100, 0, PF_Precision_TENTHS, PF_ValueDisplayFlag_PERCENT, 0, FADE_START_DISK_ID);
+
+    AEFX_CLR_STRUCT(def);
+    PF_ADD_FLOAT_SLIDERX("Fade End", 0, 100, 0, 100, 0, PF_Precision_TENTHS, PF_ValueDisplayFlag_PERCENT, 0, FADE_END_DISK_ID);
+
+    // 0 linear, plus = softer, minus = sharper
+    AEFX_CLR_STRUCT(def);
+    PF_ADD_FLOAT_SLIDERX("Fade Curve", -100, 100, -100, 100, 0, PF_Precision_TENTHS, 0, 0, FADE_CURVE_DISK_ID);
+
+    AEFX_CLR_STRUCT(def);
+    PF_END_TOPIC(FADE_TOPIC_END_DISK_ID);
+
+    AEFX_CLR_STRUCT(def);
     PF_ADD_POINT("Center", 50, 50, FALSE, CENTER_DISK_ID);
 
     AEFX_CLR_STRUCT(def);
@@ -376,7 +412,10 @@ static SRB_Rect Intersect(const SRB_Rect& a, const PF_LRect& b)
 static PF_Err PreRender(PF_InData* in_data, PF_OutData* out_data, PF_PreRenderExtra* extra)
 {
     PF_Err err = PF_Err_NONE;
-    PF_ParamDef amountP, outP, inP, centerP, edgeP;
+    PF_ParamDef amountP, outP, inP, startP, endP, curveP, centerP, edgeP;
+    AEFX_CLR_STRUCT(startP);
+    AEFX_CLR_STRUCT(endP);
+    AEFX_CLR_STRUCT(curveP);
     AEFX_CLR_STRUCT(outP);
     AEFX_CLR_STRUCT(inP);
     AEFX_CLR_STRUCT(amountP);
@@ -387,6 +426,9 @@ static PF_Err PreRender(PF_InData* in_data, PF_OutData* out_data, PF_PreRenderEx
     ERR(PF_CHECKOUT_PARAM(in_data, SRB_AMOUNT, t, ts, tsc, &amountP));
     ERR(PF_CHECKOUT_PARAM(in_data, SRB_OUTWARD, t, ts, tsc, &outP));
     ERR(PF_CHECKOUT_PARAM(in_data, SRB_INWARD, t, ts, tsc, &inP));
+    ERR(PF_CHECKOUT_PARAM(in_data, SRB_FADE_START, t, ts, tsc, &startP));
+    ERR(PF_CHECKOUT_PARAM(in_data, SRB_FADE_END, t, ts, tsc, &endP));
+    ERR(PF_CHECKOUT_PARAM(in_data, SRB_FADE_CURVE, t, ts, tsc, &curveP));
     ERR(PF_CHECKOUT_PARAM(in_data, SRB_CENTER, t, ts, tsc, &centerP));
     ERR(PF_CHECKOUT_PARAM(in_data, SRB_REPEAT_EDGE, t, ts, tsc, &edgeP));
     if (err)
@@ -394,6 +436,7 @@ static PF_Err PreRender(PF_InData* in_data, PF_OutData* out_data, PF_PreRenderEx
         return err;
     }
     const SRB_Range range = SRB_MakeRange(amountP.u.fs_d.value, outP.u.fs_d.value, inP.u.fs_d.value);
+    const SRB_Fade fade = SRB_MakeFade(startP.u.fs_d.value, endP.u.fs_d.value, curveP.u.fs_d.value);
     const double cx = centerP.u.td.x_value / 65536.0, cy = centerP.u.td.y_value / 65536.0;
     const bool repeatEdge = edgeP.u.bd.value != 0;
 
@@ -437,13 +480,16 @@ static PF_Err PreRender(PF_InData* in_data, PF_OutData* out_data, PF_PreRenderEx
 #if SRB_GPU
     extra->output->flags = PF_RenderOutputFlag_GPU_RENDER_POSSIBLE;
 #endif
-    extra->output->pre_render_data = new PreRenderData{out, range, cx, cy, repeatEdge};
+    extra->output->pre_render_data = new PreRenderData{out, range, fade, cx, cy, repeatEdge};
     extra->output->delete_pre_render_data_func = DeletePreRenderData;
 
     PF_Err err2 = PF_Err_NONE;
     ERR2(PF_CHECKIN_PARAM(in_data, &amountP));
     ERR2(PF_CHECKIN_PARAM(in_data, &outP));
     ERR2(PF_CHECKIN_PARAM(in_data, &inP));
+    ERR2(PF_CHECKIN_PARAM(in_data, &startP));
+    ERR2(PF_CHECKIN_PARAM(in_data, &endP));
+    ERR2(PF_CHECKIN_PARAM(in_data, &curveP));
     ERR2(PF_CHECKIN_PARAM(in_data, &centerP));
     ERR2(PF_CHECKIN_PARAM(in_data, &edgeP));
     return err;
@@ -469,6 +515,7 @@ static PF_Err RenderGPU(PF_InData* in_data, PF_SmartRenderExtra* extra, const Pr
     job.device = dev.devicePV;
     job.queue = dev.command_queuePV;
     job.range = prd->range;
+    job.fade = prd->fade;
     job.cx = (float)prd->cx;
     job.cy = (float)prd->cy;
     job.repeatEdge = prd->repeatEdge;
