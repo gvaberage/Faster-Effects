@@ -47,3 +47,6 @@ You need the Command Line Tools (no Xcode) and the [After Effects SDK](https://d
 AE_SDK=/path/to/AfterEffectsSDK/Examples ./SmoothRadialBlur/build.sh
 AE_SDK=/path/to/AfterEffectsSDK/Examples ./SmoothCompoundBlur/build.sh
 ```
+
+## License
+[MIT](LICENSE)
