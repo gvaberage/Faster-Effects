@@ -48,5 +48,14 @@ AE_SDK=/path/to/AfterEffectsSDK/Examples ./SmoothRadialBlur/build.sh
 AE_SDK=/path/to/AfterEffectsSDK/Examples ./SmoothCompoundBlur/build.sh
 ```
 
+## Build from source (Windows, Smooth Compound Blur)
+You need "Build Tools for Visual Studio 2022" with the "Desktop development with C++" workload, and the After Effects SDK.
+```
+set AE_SDK=C:\path\to\AfterEffectsSDK\Examples
+SmoothCompoundBlur\build.bat test
+SmoothCompoundBlur\build.bat install
+```
+`test` also runs a CPU test render. `install` copies the plugin into After Effects' plug-in folder (run as Administrator).
+
 ## License
 [MIT](LICENSE)
