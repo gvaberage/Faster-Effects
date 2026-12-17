@@ -18,7 +18,7 @@ using namespace metal;
 struct LoadP  { int inW, inH, inPitch, offX, offY, bufW, bufH, repeatEdge, hasInput; };
 struct DownP  { int sw, sh, dw, dh; };
 struct FirP   { int w, h, radius, horizontal; };
-struct SigP   { int outW, outH, mapW, mapH, mapPitch; float ax, bx, ay, by, maxSigma; int invert; };
+struct SigP   { int outW, outH, mapW, mapH, mapPitch; float ax, bx, ay, by, maxSigma; int invert, useAlpha; };
 struct BlendP { int outW, outH, outPitch, pad; float sigA, sigB; int fA, fB, wA, hA, wB, hB, first, last, hasSigma; };
 
 // AE GPU worlds are BGRA float, straight alpha. Work buffers are premultiplied.
@@ -85,10 +85,16 @@ kernel void sigma_from_map(device const float4* map [[buffer(0)]], device float*
     int ya = clamp(y0, 0, p.mapH - 1), yb = clamp(y0 + 1, 0, p.mapH - 1);
     float4 c00 = map[ya * p.mapPitch + xa], c10 = map[ya * p.mapPitch + xb];
     float4 c01 = map[yb * p.mapPitch + xa], c11 = map[yb * p.mapPitch + xb];
-    // luma * alpha per sample (BGRA), then bilinear
+    // alpha or luma * alpha per sample (BGRA), then bilinear
     float3 k = float3(0.0722, 0.7152, 0.2126);
-    float l00 = dot(c00.xyz, k) * c00.w, l10 = dot(c10.xyz, k) * c10.w;
-    float l01 = dot(c01.xyz, k) * c01.w, l11 = dot(c11.xyz, k) * c11.w;
+    float l00 = c00.w, l10 = c10.w, l01 = c01.w, l11 = c11.w;
+    if (!p.useAlpha)
+    {
+        l00 *= dot(c00.xyz, k);
+        l10 *= dot(c10.xyz, k);
+        l01 *= dot(c01.xyz, k);
+        l11 *= dot(c11.xyz, k);
+    }
     float v = clamp(mix(mix(l00, l10, fx), mix(l01, l11, fx), fy), 0.0, 1.0);
     if (p.invert) v = 1.0 - v;
     sig[g.y * p.outW + g.x] = v * p.maxSigma;
@@ -130,7 +136,7 @@ kernel void blend(device const float* sig [[buffer(0)]], device const float4* A 
 struct LoadP  { int inW, inH, inPitch, offX, offY, bufW, bufH, repeatEdge, hasInput; };
 struct DownP  { int sw, sh, dw, dh; };
 struct FirP   { int w, h, radius, horizontal; };
-struct SigP   { int outW, outH, mapW, mapH, mapPitch; float ax, bx, ay, by, maxSigma; int invert; };
+struct SigP   { int outW, outH, mapW, mapH, mapPitch; float ax, bx, ay, by, maxSigma; int invert, useAlpha; };
 struct BlendP { int outW, outH, outPitch, pad; float sigA, sigB; int fA, fB, wA, hA, wB, hB, first, last, hasSigma; };
 
 struct MetalCtx
@@ -278,7 +284,7 @@ bool SCB_MetalRender(void* p, const SCB_GPUJob& job)
             if (hasSigma)
             {
                 SigP sp = {job.outW, job.outH, job.mapW, job.mapH, job.mapPitch,
-                           job.mapAx, job.mapBx, job.mapAy, job.mapBy, job.maxSigma, job.invert};
+                           job.mapAx, job.mapBx, job.mapAy, job.mapBy, job.maxSigma, job.invert, job.mapUseAlpha};
                 [enc setComputePipelineState:ctx->sigma];
                 [enc setBuffer:(id<MTLBuffer>)job.mapMem offset:0 atIndex:0];
                 [enc setBuffer:sigBuf offset:0 atIndex:1];

@@ -1,4 +1,6 @@
 // Offline check: Metal path vs CPU path on identical input.
+// Last argument 1 = alpha map (black layer, ramp in alpha); the result must also
+// match a luma render of the same ramp.
 #import <Metal/Metal.h>
 #define EffectMain EffectMain_unused
 #define PluginDataEntryFunction2 PluginDataEntryFunction2_unused
@@ -31,9 +33,10 @@ int main(int argc, char** argv)
     const double radius = argc > 3 ? atof(argv[3]) : 30;
     const int quality = argc > 4 ? atoi(argv[4]) : QUALITY_NORMAL;
     const bool edge = argc > 5 ? atoi(argv[5]) : 0;
+    const int chan = argc > 6 && atoi(argv[6]) ? MAP_ALPHA : MAP_LUMA;
 
     // input: checker + dots + transparent hole (alpha test); map: horizontal ramp
-    std::vector<PF_PixelFloat> in(W * H), mapv(W * H), cpuOut(W * H);
+    std::vector<PF_PixelFloat> in(W * H), mapv(W * H), lumaRamp(W * H), cpuOut(W * H), refOut(W * H);
     for (int y = 0; y < H; ++y)
         for (int x = 0; x < W; ++x)
         {
@@ -45,7 +48,8 @@ int main(int argc, char** argv)
             if (dx * dx + dy * dy < 60 * 60) p = PF_PixelFloat{0, 0, 0, 0};
             in[y * W + x] = p;
             float m = (float)x / (W - 1);
-            mapv[y * W + x] = PF_PixelFloat{1, m, m, m};
+            lumaRamp[y * W + x] = PF_PixelFloat{1, m, m, m};
+            mapv[y * W + x] = chan == MAP_ALPHA ? PF_PixelFloat{m, 0, 0, 0} : lumaRamp[y * W + x];
         }
 
     auto world = [](std::vector<PF_PixelFloat>& v, int w, int h) {
@@ -55,6 +59,7 @@ int main(int argc, char** argv)
         return wd;
     };
     PF_EffectWorld inW = world(in, W, H), mapW = world(mapv, W, H), outW = world(cpuOut, W, H);
+    PF_EffectWorld rampW = world(lumaRamp, W, H), refW = world(refOut, W, H);
 
     PF_InData ind;
     memset(&ind, 0, sizeof(ind));
@@ -66,8 +71,17 @@ int main(int argc, char** argv)
     prd.hasMap = true;
 
     auto t0 = std::chrono::steady_clock::now();
-    Render<PF_PixelFloat>(&ind, &prd, &inW, &mapW, &outW, radius, SIZES_STRETCH, false, quality, edge);
+    Render<PF_PixelFloat>(&ind, &prd, &inW, &mapW, &outW, chan, radius, SIZES_STRETCH, false, quality, edge);
     double cpuMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+
+    Render<PF_PixelFloat>(&ind, &prd, &inW, &rampW, &refW, MAP_LUMA, radius, SIZES_STRETCH, false, quality, edge);
+    double refd = 0;
+    for (int i = 0; i < W * H; ++i)
+    {
+        refd = std::max(refd, (double)fabs(cpuOut[i].red * cpuOut[i].alpha - refOut[i].red * refOut[i].alpha));
+        refd = std::max(refd, (double)fabs(cpuOut[i].alpha - refOut[i].alpha));
+    }
+    printf("map=%s  CPU vs luma ramp: max %.5f\n", chan == MAP_ALPHA ? "alpha" : "luma", refd);
 
     // GPU: BGRA float buffers
     id<MTLDevice> dev = MTLCreateSystemDefaultDevice();
@@ -90,7 +104,7 @@ int main(int argc, char** argv)
     job.device = dev; job.queue = q;
     job.maxSigma = (float)(radius * kSigmaPerRadius);
     job.pad = PadFor(job.maxSigma);
-    job.quality = quality; job.repeatEdge = edge;
+    job.quality = quality; job.repeatEdge = edge; job.mapUseAlpha = chan == MAP_ALPHA;
     job.inMem = bin; job.inW = W; job.inH = H; job.inPitch = W; job.inOffX = -job.pad; job.inOffY = -job.pad; job.hasInput = true;
     double ax, bx, ay, by;
     MapTransform(&ind, &prd, &mapW, SIZES_STRETCH, ax, bx, ay, by);

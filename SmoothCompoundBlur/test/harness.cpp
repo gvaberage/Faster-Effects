@@ -72,7 +72,7 @@ int main(int argc, char** argv)
     for (int q = QUALITY_DRAFT; q <= QUALITY_HIGH; ++q)
     {
         auto t0 = std::chrono::steady_clock::now();
-        Render<PF_Pixel8>(&id, &prd, &in, &map, &out, radius, SIZES_STRETCH, false, q, true);
+        Render<PF_Pixel8>(&id, &prd, &in, &map, &out, MAP_LUMA, radius, SIZES_STRETCH, false, q, true);
         double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         char name[64];
         snprintf(name, sizeof(name), "out_q%d.ppm", q);

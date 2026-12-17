@@ -36,7 +36,8 @@ A zoom blur without the grain of the original. It also works as light rays.
 There is no Spin mode.
 
 ## Smooth Compound Blur
-Blur driven by the brightness of another layer, without the square blocks of the original.
+Blur driven by the brightness or the alpha of another layer, without the square blocks of the original.
+- **Map Channel** (1.1): Luma = brightness of the Blur Layer (transparent areas count as black). Alpha = its transparency only, colour is ignored.
 - **Blur Layer**, **Maximum Blur**, **If Layer Sizes Differ**, **Invert Blur**: as in Adobe's Compound Blur.
 - **Quality**: Draft, Normal, High.
 - **Repeat Edge Pixels**: stops the edges of the layer from turning transparent.

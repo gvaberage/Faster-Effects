@@ -1,7 +1,7 @@
 /*
     Smooth Compound Blur
 
-    Variable-radius Gaussian blur driven by the luminance of another layer.
+    Variable-radius Gaussian blur driven by the luma or alpha of another layer.
     Replacement for Adobe's Compound Blur, which pixelates-and-scales and
     produces visible square blocks / stepping.
 
@@ -42,7 +42,7 @@
 #define CATEGORY "Blur & Sharpen"
 
 #define MAJOR_VERSION 1
-#define MINOR_VERSION 0
+#define MINOR_VERSION 1
 #define BUG_VERSION 0
 #define STAGE_VERSION PF_Stage_DEVELOP
 #define BUILD_VERSION 1
@@ -57,6 +57,7 @@ enum
 {
     SCB_INPUT = 0,
     SCB_LAYER,
+    SCB_MAP_CHANNEL,
     SCB_MAX_BLUR,
     SCB_SIZES,
     SCB_INVERT,
@@ -72,13 +73,20 @@ enum
     SIZES_DISK_ID,
     INVERT_DISK_ID,
     QUALITY_DISK_ID,
-    REPEAT_EDGE_DISK_ID
+    REPEAT_EDGE_DISK_ID,
+    MAP_CHANNEL_DISK_ID // added in 1.1; disk ids must never be renumbered
 };
 
 enum
 {
     SIZES_CENTER = 1,
     SIZES_STRETCH
+};
+
+enum
+{
+    MAP_LUMA = 1, // luma * alpha, the only behaviour in 1.0
+    MAP_ALPHA
 };
 
 // Calibrated against Adobe Compound Blur in AE 2026 (checker contrast falloff
@@ -311,18 +319,22 @@ static void LoadPremult(const PF_EffectWorld* in, int left, int top, int W, int 
     });
 }
 
-template <typename P> static void LoadMapLuma(const PF_EffectWorld* m, std::vector<float>& luma)
+// Map layer -> blur amount 0..1: luma * alpha (like a luma matte) or alpha only.
+template <typename P> static void LoadMap(const PF_EffectWorld* m, bool useAlpha, std::vector<float>& amount)
 {
     const float sc = PixTraits<P>::Scale();
-    luma.resize((size_t)m->width * m->height);
+    amount.resize((size_t)m->width * m->height);
     ParallelFor(m->height, [&](int y) {
-        float* o = luma.data() + (size_t)y * m->width;
+        float* o = amount.data() + (size_t)y * m->width;
         for (int x = 0; x < m->width; ++x)
         {
             const P* p = PixelAt<P>(m, x, y);
-            float l = (0.2126f * p->red + 0.7152f * p->green + 0.0722f * p->blue) * sc;
-            l *= p->alpha * sc;
-            o[x] = std::min(std::max(l, 0.0f), 1.0f);
+            float v = p->alpha * sc;
+            if (!useAlpha)
+            {
+                v *= (0.2126f * p->red + 0.7152f * p->green + 0.0722f * p->blue) * sc;
+            }
+            o[x] = std::min(std::max(v, 0.0f), 1.0f);
         }
     });
 }
@@ -356,7 +368,7 @@ template <typename P> static void StoreUnpremult(const float* buf, int W, int H,
 static PF_Err About(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef* params[], PF_LayerDef* output)
 {
     PF_SPRINTF(out_data->return_msg,
-               "%s v%d.%d\rVariable Gaussian blur driven by the luminance of another layer.",
+               "%s v%d.%d\rVariable Gaussian blur driven by the luma or alpha of another layer.",
                NAME,
                MAJOR_VERSION,
                MINOR_VERSION);
@@ -382,6 +394,9 @@ static PF_Err ParamsSetup(PF_InData* in_data, PF_OutData* out_data, PF_ParamDef*
 
     AEFX_CLR_STRUCT(def);
     PF_ADD_LAYER("Blur Layer", PF_LayerDefault_MYSELF, LAYER_DISK_ID);
+
+    AEFX_CLR_STRUCT(def);
+    PF_ADD_POPUP("Map Channel", 2, MAP_LUMA, "Luma|Alpha", MAP_CHANNEL_DISK_ID);
 
     AEFX_CLR_STRUCT(def);
     PF_ADD_FLOAT_SLIDERX("Maximum Blur", 0, 2000, 0, 200, 20, PF_Precision_TENTHS, 0, 0, MAX_BLUR_DISK_ID);
@@ -559,6 +574,7 @@ static void Render(PF_InData* in_data,
                    PF_EffectWorld* input,
                    PF_EffectWorld* map,
                    PF_EffectWorld* output,
+                   int mapChannel,
                    double maxRadius,
                    int sizes,
                    bool invert,
@@ -581,8 +597,8 @@ static void Render(PF_InData* in_data,
     const bool haveMap = map && map->width > 0 && map->height > 0 && prd->hasMap && maxSigma > 0;
     if (haveMap)
     {
-        std::vector<float> luma;
-        LoadMapLuma<P>(map, luma);
+        std::vector<float> amount;
+        LoadMap<P>(map, mapChannel == MAP_ALPHA, amount);
 
         double ax, bx, ay, by;
         MapTransform(in_data, prd, map, sizes, ax, bx, ay, by);
@@ -593,8 +609,8 @@ static void Render(PF_InData* in_data,
             int y0 = (int)std::floor(my);
             float fy = (float)(my - y0);
             int ya = std::min(std::max(y0, 0), mh - 1), yb = std::min(std::max(y0 + 1, 0), mh - 1);
-            const float* ra = luma.data() + (size_t)ya * mw;
-            const float* rb = luma.data() + (size_t)yb * mw;
+            const float* ra = amount.data() + (size_t)ya * mw;
+            const float* rb = amount.data() + (size_t)yb * mw;
             float* o = sigma.data() + (size_t)y * outW;
             for (int x = 0; x < outW; ++x)
             {
@@ -748,6 +764,7 @@ static PF_Err RenderGPU(PF_InData* in_data,
                         PF_EffectWorld* input,
                         PF_EffectWorld* map,
                         PF_EffectWorld* output,
+                        int mapChannel,
                         double maxRadius,
                         int sizes,
                         bool invert,
@@ -788,6 +805,7 @@ static PF_Err RenderGPU(PF_InData* in_data,
     job.maxSigma = (float)(maxRadius * kSigmaPerRadius * ds);
     job.pad = PadFor(job.maxSigma);
     job.quality = quality;
+    job.mapUseAlpha = mapChannel == MAP_ALPHA;
     job.invert = invert;
     job.repeatEdge = repeatEdge;
 
@@ -889,7 +907,8 @@ static PF_Err SmartRender(PF_InData* in_data, PF_OutData* out_data, PF_SmartRend
     }
     ERR(extra->cb->checkout_output(in_data->effect_ref, &output));
 
-    PF_ParamDef blurP, sizesP, invP, qualP, edgeP;
+    PF_ParamDef chanP, blurP, sizesP, invP, qualP, edgeP;
+    AEFX_CLR_STRUCT(chanP);
     AEFX_CLR_STRUCT(blurP);
     AEFX_CLR_STRUCT(sizesP);
     AEFX_CLR_STRUCT(invP);
@@ -897,6 +916,7 @@ static PF_Err SmartRender(PF_InData* in_data, PF_OutData* out_data, PF_SmartRend
     AEFX_CLR_STRUCT(edgeP);
     const A_long t = in_data->current_time, ts = in_data->time_step;
     const A_u_long tsc = in_data->time_scale;
+    ERR(PF_CHECKOUT_PARAM(in_data, SCB_MAP_CHANNEL, t, ts, tsc, &chanP));
     ERR(PF_CHECKOUT_PARAM(in_data, SCB_MAX_BLUR, t, ts, tsc, &blurP));
     ERR(PF_CHECKOUT_PARAM(in_data, SCB_SIZES, t, ts, tsc, &sizesP));
     ERR(PF_CHECKOUT_PARAM(in_data, SCB_INVERT, t, ts, tsc, &invP));
@@ -907,6 +927,7 @@ static PF_Err SmartRender(PF_InData* in_data, PF_OutData* out_data, PF_SmartRend
     {
         try
         {
+            const int chan = chanP.u.pd.value;
             const double radius = blurP.u.fs_d.value;
             const int sizes = sizesP.u.pd.value;
             const bool inv = invP.u.bd.value != 0;
@@ -915,21 +936,21 @@ static PF_Err SmartRender(PF_InData* in_data, PF_OutData* out_data, PF_SmartRend
 #if SCB_GPU
             if (isGPU)
             {
-                err = RenderGPU(in_data, out_data, extra, prd, input, map, output, radius, sizes, inv, qual, edge);
+                err = RenderGPU(in_data, out_data, extra, prd, input, map, output, chan, radius, sizes, inv, qual, edge);
             }
             else
 #endif
             if (extra->input->bitdepth == 32)
             {
-                Render<PF_PixelFloat>(in_data, prd, input, map, output, radius, sizes, inv, qual, edge);
+                Render<PF_PixelFloat>(in_data, prd, input, map, output, chan, radius, sizes, inv, qual, edge);
             }
             else if (extra->input->bitdepth == 16)
             {
-                Render<PF_Pixel16>(in_data, prd, input, map, output, radius, sizes, inv, qual, edge);
+                Render<PF_Pixel16>(in_data, prd, input, map, output, chan, radius, sizes, inv, qual, edge);
             }
             else
             {
-                Render<PF_Pixel8>(in_data, prd, input, map, output, radius, sizes, inv, qual, edge);
+                Render<PF_Pixel8>(in_data, prd, input, map, output, chan, radius, sizes, inv, qual, edge);
             }
         }
         catch (std::bad_alloc&)
@@ -938,6 +959,7 @@ static PF_Err SmartRender(PF_InData* in_data, PF_OutData* out_data, PF_SmartRend
         }
     }
 
+    ERR2(PF_CHECKIN_PARAM(in_data, &chanP));
     ERR2(PF_CHECKIN_PARAM(in_data, &blurP));
     ERR2(PF_CHECKIN_PARAM(in_data, &sizesP));
     ERR2(PF_CHECKIN_PARAM(in_data, &invP));

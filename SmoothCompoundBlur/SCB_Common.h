@@ -103,6 +103,7 @@ struct SCB_GPUJob
     int pad;
     float maxSigma;
     int quality;
+    bool mapUseAlpha; // false: luma * alpha
     bool invert;
     bool repeatEdge;
 };
