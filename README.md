@@ -6,6 +6,7 @@ Fast, clean replacements for a few slow or noisy After Effects effects.
 | --- | --- | --- | --- |
 | **Smooth Radial Blur** | Radial Blur (Zoom) | yes, Metal GPU + CPU | not yet |
 | **Smooth Compound Blur** | Compound Blur | yes, Metal GPU + CPU | yes, CPU only |
+| **Ray Stretch** (0.1, new) | – (a distortion of its own) | yes, CPU only | not yet |
 
 **For now these are Mac plugins first. Smooth Radial Blur is Mac only.**
 
@@ -19,7 +20,7 @@ Ready-to-use builds are on the [Releases page](https://github.com/gvaberage/Fast
    ```
    sudo xattr -dr com.apple.quarantine "/Library/Application Support/Adobe/Common/Plug-ins/7.0/MediaCore/SmoothRadialBlur.plugin"
    ```
-4. Start After Effects. The effects are in **Effect > Blur & Sharpen**.
+4. Start After Effects. The blurs are in **Effect > Blur & Sharpen**, Ray Stretch is in **Effect > Distort**.
 
 The builds run on Apple Silicon and Intel, macOS 11 or later. Tested on After Effects 2026 on Apple Silicon.
 
@@ -42,11 +43,20 @@ Blur driven by the brightness or the alpha of another layer, without the square 
 - **Quality**: Draft, Normal, High.
 - **Repeat Edge Pixels**: stops the edges of the layer from turning transparent.
 
+## Ray Stretch
+Stretches the picture sideways from a ray, more and more from Start to End. Like a page turn, but the rows get wider instead of only thinner.
+- **Start / End**: the ray. Before Start nothing changes; past End the End values hold.
+- **Width Scale**: how wide the rows are at End. 100% = unchanged, more = wider, less = narrower.
+- **Width Curve**: how the scale grows from Start to End: Linear, Ease In, Ease Out, Ease In-Out, or Custom. **Width Power** shapes the Ease curves (2 = quadratic, 3 = cubic). **Custom at 25/50/75%**: the curve's value at those points, animatable.
+- **Height** (same controls): squeezes or stretches the rows along the ray, like a page turn. The picture stays pinned at Start.
+- Transparent outside the layer; the result can grow past the layer bounds.
+
 ## Build from source (Mac)
 You need the Command Line Tools (no Xcode) and the [After Effects SDK](https://developer.adobe.com/after-effects/).
 ```
 AE_SDK=/path/to/AfterEffectsSDK/Examples ./SmoothRadialBlur/build.sh
 AE_SDK=/path/to/AfterEffectsSDK/Examples ./SmoothCompoundBlur/build.sh
+AE_SDK=/path/to/AfterEffectsSDK/Examples ./RayStretch/build.sh
 ```
 
 ## Build from source (Windows, Smooth Compound Blur)
