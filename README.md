@@ -1,12 +1,12 @@
 # Faster Effects
 
-Fast, clean replacements for a few slow or noisy After Effects effects.
+A few After Effects plugins: two smooth blurs and a distortion.
 
-| Effect | Replaces | Mac | Windows |
+| Effect | Similar to | Mac | Windows |
 | --- | --- | --- | --- |
 | **Smooth Radial Blur** | Radial Blur (Zoom) | yes, Metal GPU + CPU | not yet |
 | **Smooth Compound Blur** | Compound Blur | yes, Metal GPU + CPU | yes, CPU only |
-| **Ray Stretch** (0.1, new) | – (a distortion of its own) | yes, CPU only | not yet |
+| **Ray Stretch** (0.1, new) | – | yes, CPU only | not yet |
 
 **For now these are Mac plugins first. Smooth Radial Blur is Mac only.**
 
@@ -28,9 +28,9 @@ The builds run on Apple Silicon and Intel, macOS 11 or later. Tested on After Ef
 Copy `SmoothCompoundBlur.aex` to `C:\Program Files\Adobe\Common\Plug-ins\7.0\MediaCore\` and restart After Effects.
 
 ## Smooth Radial Blur
-A zoom blur without the grain of the original. It also works as light rays.
+A smooth zoom blur, similar to Radial Blur (Zoom). It also works as light rays.
 
-![Smooth Radial Blur on a checkerboard, compared with Adobe Radial Blur](docs/images/radial-checkerboard.png)
+![Smooth Radial Blur on a checkerboard, before and after](docs/images/radial-checkerboard.png)
 
 ![Light rays made with Smooth Radial Blur](docs/images/radial-rays.png)
 
@@ -42,9 +42,9 @@ A zoom blur without the grain of the original. It also works as light rays.
 There is no Spin mode.
 
 ## Smooth Compound Blur
-Blur driven by the brightness or the alpha of another layer, without the square blocks of the original.
+Blur driven by the brightness or the alpha of another layer, similar to Compound Blur.
 
-![Smooth Compound Blur on a checkerboard, compared with Adobe Compound Blur](docs/images/compound-checkerboard.png)
+![Smooth Compound Blur on a checkerboard: the map, before and after](docs/images/compound-checkerboard.png)
 
 ![Tilt-shift made with Smooth Compound Blur](docs/images/compound-tilt-shift.png)
 
