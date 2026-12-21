@@ -29,6 +29,11 @@ Copy `SmoothCompoundBlur.aex` to `C:\Program Files\Adobe\Common\Plug-ins\7.0\Med
 
 ## Smooth Radial Blur
 A zoom blur without the grain of the original. It also works as light rays.
+
+![Smooth Radial Blur on a checkerboard, compared with Adobe Radial Blur](docs/images/radial-checkerboard.png)
+
+![Light rays made with Smooth Radial Blur](docs/images/radial-rays.png)
+
 - **Amount**: same values as Adobe's Radial Blur.
 - **Outward / Inward**: length of the streaks away from and towards the centre. Set Inward to 0 for light rays.
 - **Fade Start / Fade End / Fade Curve**: fade the streaks in and out, with an adjustable curve.
@@ -38,6 +43,11 @@ There is no Spin mode.
 
 ## Smooth Compound Blur
 Blur driven by the brightness or the alpha of another layer, without the square blocks of the original.
+
+![Smooth Compound Blur on a checkerboard, compared with Adobe Compound Blur](docs/images/compound-checkerboard.png)
+
+![Tilt-shift made with Smooth Compound Blur](docs/images/compound-tilt-shift.png)
+
 - **Map Channel** (1.1): Luma = brightness of the Blur Layer (transparent areas count as black). Alpha = its transparency only, colour is ignored.
 - **Blur Layer**, **Maximum Blur**, **If Layer Sizes Differ**, **Invert Blur**: as in Adobe's Compound Blur.
 - **Quality**: Draft, Normal, High.
@@ -45,6 +55,11 @@ Blur driven by the brightness or the alpha of another layer, without the square 
 
 ## Ray Stretch
 Stretches the picture sideways from a ray, more and more from Start to End. Like a page turn, but the rows get wider instead of only thinner.
+
+![How Ray Stretch works on a checkerboard](docs/images/raystretch-checkerboard.png)
+
+![Ray Stretch on straight bars](docs/images/raystretch-bars.png)
+
 - **Start / End**: the ray. Before Start nothing changes; past End the End values hold.
 - **Width Scale**: how wide the rows are at End. 100% = unchanged, more = wider, less = narrower.
 - **Width Curve**: how the scale grows from Start to End: Linear, Ease In, Ease Out, Ease In-Out, or Custom. **Width Power** shapes the Ease curves (2 = quadratic, 3 = cubic). **Custom at 25/50/75%**: the curve's value at those points, animatable.
