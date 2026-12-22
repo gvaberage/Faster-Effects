@@ -19,7 +19,7 @@ resource 'PiPL' (16000) {
 #endif
 		AE_PiPL_Version { 2, 0 },
 		AE_Effect_Spec_Version { PF_PLUG_IN_VERSION, PF_PLUG_IN_SUBVERS },
-		AE_Effect_Version { 4097 /* 0.1 */ },
+		AE_Effect_Version { 32769 /* 0.1 = PF_VERSION(0,1,0,DEVELOP,1), must match the .cpp */ },
 		AE_Effect_Info_Flags { 0 },
 		AE_Effect_Global_OutFlags { 0x2000004 },
 		AE_Effect_Global_OutFlags_2 { 0x8001400 }, /* CPU only */
